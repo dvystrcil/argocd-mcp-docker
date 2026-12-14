@@ -94,6 +94,41 @@ jobs:
         run: |
           echo "Built: ${{ steps.meta.outputs.tags }}" >> $GITHUB_STEP_SUMMARY
 
+      # MCP trust audit, before the release. The cluster's daily
+      # mcp-trust-audit Job cannot reach this server (the deploy repo's
+      # NetworkPolicy admits only tinywebui-fork, dvystrcil/argocd-mcp#17), so
+      # homelab's SKIPPED table points here instead. Not on a PR: a PR fetches
+      # no secret, and the audit script lives in the private homelab repo. A
+      # finding fails the job and no release is cut.
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        id: homelab-token
+        if: github.event_name != 'pull_request'
+        with:
+          client-id: ${{ env.CICD_APP_CLIENT_ID }}
+          private-key: ${{ env.CICD_APP_PRIVATE_KEY }}
+          owner: dvystrcil
+          repositories: homelab
+          permission-contents: read
+
+      - name: Check out the MCP trust audit
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: dvystrcil/homelab
+          path: .homelab
+          token: ${{ steps.homelab-token.outputs.token }}
+          sparse-checkout: bin/mcp-trust-audit.py
+          sparse-checkout-cone-mode: false
+
+      # Audits the sha- image just pushed, run in dind.
+      - name: MCP trust audit
+        if: github.event_name != 'pull_request'
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          image=$(grep -m1 ':sha-' <<<"$TAGS")
+          tests/mcp-trust-audit.sh "$image" .homelab/bin/mcp-trust-audit.py
+
       - name: Create GitHub release
         # Patch++ off the latest release. Release-publish fires
         # docker-release.yaml which retags Harbor :dev as :X.Y.Z (no v).
