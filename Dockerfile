@@ -32,5 +32,10 @@ RUN npm install -g "argocd-mcp@${ARGOCD_MCP_VERSION}"
 # upstream still requires the bearer. /healthz is always unauthenticated.
 ENV MCP_BIND_ADDRESS=0.0.0.0
 
+# --stateless: no MCP sessions. Stateful, a pod restart forgets every session
+# and upstream answers the old session ID with 400 (not the spec's 404), which
+# clients don't treat as "reconnect": twui's argocd calls failed until a manual
+# Reconnect (2026-12-14). Every tool is a plain request/response, so nothing
+# needs a session.
 EXPOSE 8080
-ENTRYPOINT ["argocd-mcp", "http", "--port", "8080", "--allow-unauthenticated"]
+ENTRYPOINT ["argocd-mcp", "http", "--port", "8080", "--allow-unauthenticated", "--stateless"]
